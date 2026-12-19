@@ -6,8 +6,9 @@ networks: the affiliate web streams iptv-org lists carry the stations' own
 local news, not network football. So while ESPN's scoreboard says a game is on
 a network (in progress, or starting within GAME_LEAD_MINUTES), that network's
 channel searches the event providers for the game itself, exactly as a team
-channel does. Cable sports networks (ESPN, FS1, ...) do the same while they
-carry a game and keep their own linear stream otherwise.
+channel does, and plays only streams of that game. Cable sports networks
+(ESPN, FS1, ...) do the same while they carry a game and keep their own linear
+stream otherwise.
 
 Over-the-air networks (BROADCAST_NETWORKS) without a game show No Signal
 instead of a random local station, unless NETWORK_AFFILIATE_FALLBACK=1.

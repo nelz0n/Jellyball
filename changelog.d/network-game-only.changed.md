@@ -1,0 +1,1 @@
+A network channel carrying a game (TNT, ESPN, FS1 and the other cable networks too) plays only streams of that game. It no longer searches its own channel name at the same time, which put another country's TNT (Spanish-language movies) on air before the game was found.

@@ -291,40 +291,23 @@ def _resolve_schedule_status(
     return previous_start, previous_stop, ("always_live" if always_live else "lookup_failed")
 
 
-async def _scrape_network_game(
-    team_id: str, current: dict, game: "network_games.Game", query: str, team_name: str, on_partial=None,
-) -> list:
-    """Streams for the game a network channel carries: the game's own event
-    streams first (searched like a team channel, both teams' names), then for a
-    cable network its linear stream, which carries the game too."""
+async def _scrape_network_game(team_id: str, game: "network_games.Game", on_partial=None) -> list:
+    """Streams of the game a network channel carries, searched like a team
+    channel (both teams' names). Only the game: the free streams under a
+    network's name are local stations or another country's channel (iptv-org's
+    "TNT" is TNT Latin America's movies), never the game."""
     home_terms = get_team_search_terms(game.home, game.home)
     away_terms = get_team_search_terms(game.away, game.away)
     terms = list(dict.fromkeys([*home_terms, *away_terms]))
     LOGGER.info("Network channel %s searching for %s (%s)", team_id, game.name or game.short_name, game.league)
-
-    async def game_search() -> list:
-        # Runs as its own task (gather), so the requirement stays in this search.
-        token = REQUIRED_TEAMS.set((tuple(home_terms), tuple(away_terms)))
-        try:
-            return await master_scrape(
-                game.search_query, team_name=game.name, team_id=team_id, search_terms=terms, always_live=False,
-                on_partial=on_partial,
-            )
-        finally:
-            REQUIRED_TEAMS.reset(token)
-
-    searches = [game_search()]
-    if not network_games.is_broadcast_network(current):
-        searches.append(master_scrape(
-            query, team_name=team_name, team_id=team_id, search_terms=current.get("search_terms") or None, always_live=True,
+    token = REQUIRED_TEAMS.set((tuple(home_terms), tuple(away_terms)))
+    try:
+        return await master_scrape(
+            game.search_query, team_name=game.name, team_id=team_id, search_terms=terms, always_live=False,
             on_partial=on_partial,
-        ))
-    results = await asyncio.gather(*searches, return_exceptions=True)
-    merged: list = []
-    for result in results:
-        if isinstance(result, list):
-            merged.extend(stream for stream in result if stream not in merged)
-    return merged
+        )
+    finally:
+        REQUIRED_TEAMS.reset(token)
 
 
 async def _trigger_scrape_unlocked(team_id: str, force: bool = False):
@@ -434,7 +417,7 @@ async def _trigger_scrape_unlocked(team_id: str, force: bool = False):
         LOGGER.info("Stream search found streams early team=%s count=%d", team_id, len(merged))
 
     if game is not None:
-        new_candidates = await _scrape_network_game(team_id, current, game, query, team_name, on_partial=_install_partial)
+        new_candidates = await _scrape_network_game(team_id, game, on_partial=_install_partial)
     else:
         new_candidates = await master_scrape(
             query,
@@ -874,9 +857,7 @@ async def emergency_rescrape(team_id: str) -> None:
         # affiliate streams (news, weather), never the game.
         game = network_games.current_game(data, stream_state) if data.get("always_live") else None
         if game is not None:
-            candidates = await _scrape_network_game(
-                team_id, data, game, data["query"], data.get("name", team_id), on_partial=_install_partial,
-            )
+            candidates = await _scrape_network_game(team_id, game, on_partial=_install_partial)
         elif network_games.is_broadcast_network(data) and not network_games.AFFILIATE_FALLBACK:
             candidates = []
         else:
