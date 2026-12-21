@@ -43,6 +43,7 @@ from network_safety import bounded_float, bounded_int
 from stream_extractor import verify_stream_live
 import network_games
 from espn_schedule import scheduled_event_name
+import on_demand
 from sports_matcher import REQUIRED_TEAMS, get_team_search_terms
 
 
@@ -118,6 +119,18 @@ async def _stop_team_scrape_loop(team_id: str) -> None:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
     _TEAM_STATE_LOCKS.pop(team_id, None)
+
+
+def kick_scrape_loop(team_id: str) -> None:
+    """Search for a channel's streams now, and have its scrape loop pick up the
+    awake cadence. The loop may still be in its startup delay, so the scrape is
+    started here rather than left to the loop (trigger_scrape skips duplicates)."""
+    if team_id not in stream_state:
+        return
+    _spawn_background_task(trigger_scrape(team_id), f"on-demand wake scrape team={team_id}")
+    wake_event = _TEAM_SCRAPE_WAKE_EVENTS.get(team_id)
+    if wake_event is not None:
+        wake_event.set()
 
 
 ACTIVE_HEALTH_INTERVAL = _positive_env_number("ACTIVE_HEALTH_INTERVAL", 3.0)
@@ -285,36 +298,23 @@ def _resolve_schedule_status(
     return previous_start, previous_stop, ("always_live" if always_live else "lookup_failed")
 
 
-async def _scrape_network_game(team_id: str, current: dict, game: "network_games.Game", query: str, team_name: str) -> list:
-    """Streams for the game a network channel carries: the game's own event
-    streams first (searched like a team channel, both teams' names), then for a
-    cable network its linear stream, which carries the game too."""
+async def _scrape_network_game(team_id: str, game: "network_games.Game", on_partial=None) -> list:
+    """Streams of the game a network channel carries, searched like a team
+    channel (both teams' names). Only the game: the free streams under a
+    network's name are local stations or another country's channel (iptv-org's
+    "TNT" is TNT Latin America's movies), never the game."""
     home_terms = get_team_search_terms(game.home, game.home)
     away_terms = get_team_search_terms(game.away, game.away)
     terms = list(dict.fromkeys([*home_terms, *away_terms]))
     LOGGER.info("Network channel %s searching for %s (%s)", team_id, game.name or game.short_name, game.league)
-
-    async def game_search() -> list:
-        # Runs as its own task (gather), so the requirement stays in this search.
-        token = REQUIRED_TEAMS.set((tuple(home_terms), tuple(away_terms)))
-        try:
-            return await master_scrape(
-                game.search_query, team_name=game.name, team_id=team_id, search_terms=terms, always_live=False,
-            )
-        finally:
-            REQUIRED_TEAMS.reset(token)
-
-    searches = [game_search()]
-    if not network_games.is_broadcast_network(current):
-        searches.append(master_scrape(
-            query, team_name=team_name, team_id=team_id, search_terms=current.get("search_terms") or None, always_live=True,
-        ))
-    results = await asyncio.gather(*searches, return_exceptions=True)
-    merged: list = []
-    for result in results:
-        if isinstance(result, list):
-            merged.extend(stream for stream in result if stream not in merged)
-    return merged
+    token = REQUIRED_TEAMS.set((tuple(home_terms), tuple(away_terms)))
+    try:
+        return await master_scrape(
+            game.search_query, team_name=game.name, team_id=team_id, search_terms=terms, always_live=False,
+            on_partial=on_partial,
+        )
+    finally:
+        REQUIRED_TEAMS.reset(token)
 
 
 def _channel_search_terms(data: dict) -> Optional[List[str]]:
@@ -449,6 +449,11 @@ async def _trigger_scrape_unlocked(team_id: str, force: bool = False):
         current["exhausted"] = False
         return
 
+    if not on_demand.is_awake(team_id):
+        # On-demand mode: the schedule above stays current for the guide, but
+        # nobody is watching, so don't search providers.
+        return
+
     if (
         not force
         and (current.get("candidates") or is_multiview(current))
@@ -466,8 +471,25 @@ async def _trigger_scrape_unlocked(team_id: str, force: bool = False):
     _note_blind_search(current)
 
     previous_candidates = current.get("candidates", [])
+
+    def _install_partial(streams: List[dict]) -> None:
+        # A channel with nothing to play takes the first playable provider
+        # result now instead of waiting for the slowest provider's timeout (a
+        # network channel's game search can take minutes). The full result is
+        # merged below. Runs under this channel's state lock, held by the caller.
+        live = stream_state.get(team_id)
+        if live is None or (live.get("candidates") and not live.get("exhausted")):
+            return
+        merged, merged_index = _merge_stream_candidates([], 0, streams, keep_active=False)
+        live["candidates"] = merged
+        live["active_index"] = merged_index
+        live["exhausted"] = False
+        live["is_healthy"] = True
+        SESSIONS.poke(team_id)
+        LOGGER.info("Stream search found streams early team=%s count=%d", team_id, len(merged))
+
     if game is not None:
-        new_candidates = await _scrape_network_game(team_id, current, game, query, team_name)
+        new_candidates = await _scrape_network_game(team_id, game, on_partial=_install_partial)
     else:
         new_candidates = await master_scrape(
             query,
@@ -475,6 +497,7 @@ async def _trigger_scrape_unlocked(team_id: str, force: bool = False):
             team_id=team_id,
             search_terms=_channel_search_terms(current),
             always_live=always_live,
+            on_partial=_install_partial,
         )
     current = stream_state.get(team_id)
     if current is None:
@@ -537,6 +560,10 @@ async def team_scrape_loop(team_id: str, initial_delay: float = 0.0):
         await asyncio.sleep(initial_delay)
     while team_id in stream_state:
         scrape_failed = False
+        # A wake-up requested before this scrape is satisfied by it.
+        pending_wake = _TEAM_SCRAPE_WAKE_EVENTS.get(team_id)
+        if pending_wake is not None:
+            pending_wake.clear()
         try:
             await trigger_scrape(team_id)
         except Exception as exc:
@@ -562,6 +589,11 @@ async def team_scrape_loop(team_id: str, initial_delay: float = 0.0):
                 delay = min(SCRAPE_REFRESH_SECONDS, 900)
         if scrape_failed:
             delay = min(delay, 60)
+        if on_demand.waiting_for_stream(team_id):
+            delay = min(delay, on_demand.NO_STREAM_RETRY_SECONDS)
+        if not on_demand.is_awake(team_id):
+            # Asleep: only the schedule needs refreshing. Waking sets wake_event.
+            delay = max(delay, on_demand.IDLE_REFRESH_SECONDS)
         # +/-10% jitter keeps channels that started together from re-scraping in
         # lockstep (a pool/CPU/Chromium spike every SCRAPE_REFRESH_SECONDS).
         delay = max(15.0, delay * random.uniform(0.9, 1.1))
@@ -958,14 +990,23 @@ async def emergency_rescrape(team_id: str) -> None:
             LOGGER.info("Emergency rescrape found streams early team=%s count=%d", team_id, len(streams))
 
     try:
-        candidates = await master_scrape(
-            data["query"],
-            team_name=data.get("name", team_id),
-            team_id=team_id,
-            search_terms=_channel_search_terms(data),
-            always_live=bool(data.get("always_live")),
-            on_partial=_install_partial,
-        )
+        # A network channel searches for the game it carries, as in
+        # _trigger_scrape_unlocked: a plain "ABC" search returns local
+        # affiliate streams (news, weather), never the game.
+        game = network_games.current_game(data, stream_state) if data.get("always_live") else None
+        if game is not None:
+            candidates = await _scrape_network_game(team_id, game, on_partial=_install_partial)
+        elif network_games.is_broadcast_network(data) and not network_games.AFFILIATE_FALLBACK:
+            candidates = []
+        else:
+            candidates = await master_scrape(
+                data["query"],
+                team_name=data.get("name", team_id),
+                team_id=team_id,
+                search_terms=_channel_search_terms(data),
+                always_live=bool(data.get("always_live")),
+                on_partial=_install_partial,
+            )
         async with _team_state_lock(team_id):
             current = stream_state.get(team_id)
             if current is not None:
@@ -1136,6 +1177,8 @@ async def standby_health_loop() -> None:
                     continue
                 if not include_unwatched and not SESSIONS.is_watched(team_id):
                     continue
+                if not on_demand.is_awake(team_id):
+                    continue
                 active_index = data.get("active_index", 0)
                 standbys = [c for i, c in enumerate(data["candidates"]) if i != active_index]
                 for candidate in standbys[:STANDBY_PROBES_PER_CHANNEL]:
@@ -1167,6 +1210,9 @@ def _failover_monitor_tick() -> None:
             continue
         if data.get("active_index", 0) >= len(candidates):
             data["active_index"] = 0
+
+        if not on_demand.is_awake(team_id):
+            continue
 
         if data.get("exhausted"):
             data["is_healthy"] = False

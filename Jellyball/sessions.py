@@ -22,6 +22,8 @@ from db import _METRIC_WRITER
 import engine_settings
 import diaglog
 import engine_stats
+import auto_grid
+import on_demand
 from upstream import _fetch_upstream_body, _hls_response, HLS_MEDIA_TYPE
 from legacy_proxy import _sample_aes_proxy_stream
 import ffmpeg_proc
@@ -297,21 +299,25 @@ async def _race_cold_candidates(channel_id: str, limit: int = 3, timeout: float 
     first healthy one (HTTP 200 with HLS content) the active candidate, instead
     of failing over serially through dead ones. Returns True when a healthy
     candidate was selected. Best-effort: failures leave active_index alone."""
-    from failover import _team_state_lock
-
-    async with _team_state_lock(channel_id):
-        data = stream_state.get(channel_id)
-        if not data or data.get("type") == "multiview":
-            return False
-        candidates = list(data.get("candidates") or [])[:limit]
-        if len(candidates) < 2:
-            return False
-        specs = []
-        for candidate in candidates:
-            spec = _candidate_source(candidate)
-            if spec is not None:
-                specs.append((candidate_source_key(candidate), spec))
-    if len(specs) < 2:
+    # No channel state lock: reading the candidates and setting active_index
+    # below involve no await, so they can't interleave with a scrape's update,
+    # and a scrape holds that lock for its whole search (minutes for a network
+    # channel's game), which used to hold the tune-in that long.
+    data = stream_state.get(channel_id)
+    if not data or data.get("type") == "multiview":
+        return False
+    candidates = list(data.get("candidates") or [])[:limit]
+    if not candidates:
+        return False
+    specs = []
+    for candidate in candidates:
+        spec = _candidate_source(candidate)
+        if spec is not None:
+            specs.append((candidate_source_key(candidate), spec))
+    if not specs:
+        # A single candidate is checked too: skipping it put every
+        # one-source channel on "No Signal" for STARTUP_PLACEHOLDER_SECONDS,
+        # and the later switch can leave Jellyfin without audio.
         return False
 
     async def _probe(key: tuple, spec: SourceSpec) -> Optional[tuple]:
@@ -346,23 +352,22 @@ async def _race_cold_candidates(channel_id: str, limit: int = 3, timeout: float 
     if winner is None:
         return False
 
-    async with _team_state_lock(channel_id):
-        data = stream_state.get(channel_id)
-        if not data:
-            return False
-        current = data.get("candidates") or []
-        for index, candidate in enumerate(current):
-            if candidate_source_key(candidate) == winner:
-                if index != data.get("active_index", 0):
-                    data["active_index"] = index
-                    data["exhausted"] = False
-                    LOGGER.info(
-                        "Cold-start race picked candidate channel=%s provider=%s",
-                        channel_id, candidate.get("provider", "Unknown"),
-                    )
-                SESSIONS.poke(channel_id)
-                return True
+    data = stream_state.get(channel_id)
+    if not data:
         return False
+    current = data.get("candidates") or []
+    for index, candidate in enumerate(current):
+        if candidate_source_key(candidate) == winner:
+            if index != data.get("active_index", 0):
+                data["active_index"] = index
+                data["exhausted"] = False
+                LOGGER.info(
+                    "Cold-start race picked candidate channel=%s provider=%s",
+                    channel_id, candidate.get("provider", "Unknown"),
+                )
+            SESSIONS.poke(channel_id)
+            return True
+    return False
 
 
 async def _serve_session_playlist(session_id: str, segment_prefix: str, legacy=None) -> Response:
@@ -433,6 +438,14 @@ def _serve_session_segment(session_id: str, seq: int) -> Response:
     )
 
 
+def _is_multiview_input_request(request: Request) -> bool:
+    """A Multi-View ffmpeg reading one of its members (loopback, ffmpeg's own
+    Lavf user agent), as opposed to Jellyfin or a viewer tuning in."""
+    host = request.client.host if request.client else ""
+    agent = request.headers.get("user-agent", "")
+    return host in ("127.0.0.1", "::1") and agent.startswith("Lavf")
+
+
 async def _serve_channel_playlist(team_id: str, request: Request) -> Response:
     # Late import: multiview and failover import this module, so they are reached at call time.
     from multiview import _touch_multiview_viewer
@@ -447,7 +460,12 @@ async def _serve_channel_playlist(team_id: str, request: Request) -> Response:
         # raw-TS sharing and ffmpeg HLS input; always say HLS.
         return Response(status_code=200, media_type=HLS_MEDIA_TYPE, headers={"Cache-Control": "no-cache"})
     if data.get("type") == "multiview":
+        if auto_grid.is_auto_grid(team_id):
+            await auto_grid.prepare_tune_in(team_id)
         _touch_multiview_viewer(team_id)
+    else:
+        on_demand.touch(team_id, viewer=not _is_multiview_input_request(request))
+        await on_demand.wait_for_streams(team_id)
     _maybe_record_playback_event(team_id)
 
     async def sample_aes():

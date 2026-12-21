@@ -156,7 +156,7 @@ class ScrapeIntegrationTests(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         self.assertTrue(calls[0][1]["always_live"])
 
-    def test_cable_network_searches_the_game_and_its_linear_stream(self):
+    def test_cable_network_with_a_game_searches_the_game_only(self):
         self.state["special_espn"] = {
             "name": "ESPN", "query": "ESPN", "catalog_key": "special:espn", "always_live": True,
             "candidates": [], "active_index": 0,
@@ -165,9 +165,7 @@ class ScrapeIntegrationTests(unittest.TestCase):
                          "South Carolina Gamecocks", "Texas A&M Aggies", NOW, "in", ("ESPN",))
         network_games._GAMES.append(espn_game)
         calls = self.run_scrape("special_espn", [])
-        self.assertEqual(sorted(kwargs["always_live"] for _, kwargs in calls), [False, True])
-        linear = next(kwargs for _, kwargs in calls if kwargs["always_live"])
-        self.assertEqual(linear["required_teams"], ())  # the linear stream has no game teams to match
+        self.assertEqual([kwargs["always_live"] for _, kwargs in calls], [False])  # no linear search
 
 
 class BothTeamsTests(unittest.TestCase):
