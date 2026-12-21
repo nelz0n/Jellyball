@@ -114,3 +114,45 @@ class GuideTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+ALIASED = b"""<?xml version="1.0" encoding="UTF-8"?>
+<tv>
+  <programme start="20261221130000 +0000" stop="20261221150000 +0000" channel="Sky.Sports.Main.Event.HD.ie">
+    <title>Premier League: Arsenal v Liverpool</title>
+  </programme>
+  <programme start="20261221130000 +0000" stop="20261221150000 +0000" channel="Sky.Sports.Football.HD.ie">
+    <title>From the Irish guide</title>
+  </programme>
+  <programme start="20261221130000 +0000" stop="20261221150000 +0000" channel="Sky.Sports.Football.HD.uk">
+    <title>From the UK guide</title>
+  </programme>
+</tv>
+"""
+
+
+class AliasTests(unittest.TestCase):
+    def setUp(self):
+        external_epg._CACHE.update(schedules={}, wanted=frozenset(), loaded_at=0.0, attempt_at=0.0)
+        self.addCleanup(external_epg._CACHE.update, schedules={}, wanted=frozenset(), loaded_at=0.0, attempt_at=0.0)
+
+    def _run(self, wanted):
+        with patch.object(external_epg, "EXTERNAL_XMLTV_URLS", ["https://epg.example/ie.xml.gz"]), \
+                patch.object(external_epg, "_download", AsyncMock(return_value=ALIASED)), \
+                patch.object(external_epg, "parse_xmltv", lambda d, w, now=None: _PARSE(d, w, NOW)), \
+                patch.object(external_epg.LOGGER, "info"):
+            return asyncio.run(external_epg.schedules_for(wanted))
+
+    def test_uk_channels_take_the_guides_ids_for_the_same_feed(self):
+        result = self._run(["SkySportsMainEvent.uk", "SkySportsFootball.uk", "TNTSports1.uk"])
+        self.assertEqual(set(result), {"SkySportsMainEvent.uk", "SkySportsFootball.uk"})
+        self.assertEqual(result["SkySportsMainEvent.uk"][0]["title"], "Premier League: Arsenal v Liverpool")
+        # The UK guide's id comes before the Irish one.
+        self.assertEqual(result["SkySportsFootball.uk"][0]["title"], "From the UK guide")
+
+    def test_every_uk_sports_channel_has_aliases(self):
+        from sports_catalog import OPTIONAL_SPECIAL_CHANNELS
+
+        for channel in OPTIONAL_SPECIAL_CHANNELS:
+            with self.subTest(channel=channel.tvg_id):
+                self.assertTrue(external_epg.EPG_ALIASES.get(channel.tvg_id))

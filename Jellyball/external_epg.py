@@ -18,7 +18,7 @@ import os
 import time
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
-from typing import Dict, FrozenSet, Iterable, List, Optional
+from typing import Dict, FrozenSet, Iterable, List, Optional, Tuple
 
 import httpx
 
@@ -34,6 +34,23 @@ EXTERNAL_XMLTV_REFRESH_SECONDS = bounded_float(
 NEW_CHANNEL_RETRY_SECONDS = 600.0
 MAX_DOWNLOAD_BYTES = 64 * 1024 * 1024
 HORIZON = timedelta(days=10)
+
+# tvg-ids whose channel the external guides list under another id, tried in
+# order after the tvg-id itself. The UK sports channels keep their upstream
+# tvg-ids ("SkySportsMainEvent.uk"); the public UK guide (epgshare01 UK1) has
+# only a few of them, the Irish one (IE1) carries the same Sky Sports, TNT
+# Sports and Premier Sports feeds with the same schedule.
+_SKY_SPORTS = {
+    "MainEvent": "Main.Event", "PremierLeague": "Premier.League", "Football": "Football", "Cricket": "Cricket",
+    "Golf": "Golf", "F1": "F1", "Action": "Action", "Tennis": "Tennis", "Mix": "Mix", "News": "News",
+    "Racing": "Racing",
+}
+EPG_ALIASES: Dict[str, Tuple[str, ...]] = {
+    **{f"SkySports{key}.uk": (f"Sky.Sports.{name}.HD.uk", f"Sky.Sports.{name}.HD.ie", f"Sky.Sports.{name}.ie")
+       for key, name in _SKY_SPORTS.items()},
+    **{f"TNTSports{n}.uk": (f"TNT.Sports.{n}.HD.uk", f"TNT.Sports.{n}.HD.ie") for n in range(1, 5)},
+    **{f"PremierSports{n}.uk": (f"Premier.Sports.{n}.HD.uk", f"Premier.Sports.{n}.HD.ie") for n in (1, 2)},
+}
 
 _CACHE: Dict[str, object] = {"schedules": {}, "wanted": frozenset(), "loaded_at": 0.0, "attempt_at": 0.0}
 _LOCK = asyncio.Lock()
@@ -98,8 +115,20 @@ async def _download(client: httpx.AsyncClient, url: str) -> Optional[bytes]:
     return response.content
 
 
+def _guide_ids(tvg_id: str) -> Tuple[str, ...]:
+    return (tvg_id, *EPG_ALIASES.get(tvg_id, ()))
+
+
 def _subset(schedules: Dict[str, List[dict]], wanted: FrozenSet[str]) -> Dict[str, List[dict]]:
-    return {channel: programmes for channel, programmes in schedules.items() if channel in wanted}
+    """The programmes of each wanted tvg-id: under its own id, else under the
+    first alias a guide uses."""
+    result: Dict[str, List[dict]] = {}
+    for tvg_id in wanted:
+        for guide_id in _guide_ids(tvg_id):
+            if schedules.get(guide_id):
+                result[tvg_id] = schedules[guide_id]
+                break
+    return result
 
 
 async def schedules_for(wanted_ids: Iterable[str]) -> Dict[str, List[dict]]:
@@ -108,6 +137,8 @@ async def schedules_for(wanted_ids: Iterable[str]) -> Dict[str, List[dict]]:
     wanted = frozenset(i for i in wanted_ids if i)
     if not EXTERNAL_XMLTV_URLS or not wanted:
         return {}
+    # The guide ids to keep while parsing: each tvg-id and its aliases.
+    lookup = frozenset(guide_id for tvg_id in wanted for guide_id in _guide_ids(tvg_id))
     cached: Dict[str, List[dict]] = _CACHE["schedules"]  # type: ignore[assignment]
     now = time.monotonic()
     fresh = now - float(_CACHE["loaded_at"]) < EXTERNAL_XMLTV_REFRESH_SECONDS  # type: ignore[arg-type]
@@ -127,7 +158,7 @@ async def schedules_for(wanted_ids: Iterable[str]) -> Dict[str, List[dict]]:
                 if not data:
                     continue
                 try:
-                    parsed = await asyncio.to_thread(parse_xmltv, data, wanted)
+                    parsed = await asyncio.to_thread(parse_xmltv, data, lookup)
                 except ET.ParseError as exc:
                     _log_failure(f"parse external XMLTV {url}", exc)
                     continue
@@ -138,5 +169,5 @@ async def schedules_for(wanted_ids: Iterable[str]) -> Dict[str, List[dict]]:
                 await client.aclose()
         if merged or not cached:
             _CACHE.update(schedules=merged, wanted=wanted, loaded_at=time.monotonic())
-            LOGGER.info("External XMLTV loaded channels=%d of %d wanted", len(merged), len(wanted))
+            LOGGER.info("External XMLTV loaded channels=%d of %d wanted", len(_subset(merged, wanted)), len(wanted))
         return _subset(_CACHE["schedules"], wanted)  # type: ignore[arg-type]
