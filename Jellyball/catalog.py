@@ -354,9 +354,16 @@ def parse_listing_lead(value: object) -> int:
     return minutes if minutes in LISTING_LEAD_CHOICES else 30
 
 
+# Hour (server time) at which a listing day starts. "On game day" lists a team
+# on the day of its game; with 6, a game at 01:30 still belongs to the evening
+# before, so a European viewer sees the night's US games listed that evening.
+LISTING_DAY_START_HOUR = int(bounded_float(os.getenv("LISTING_DAY_START_HOUR", "0"), 0.0, 0.0, 12.0))
+
+
 def _local_date(moment: datetime) -> date:
-    """The calendar day `moment` falls on in the server's time zone."""
-    return moment.astimezone().date()
+    """The listing day `moment` falls on in the server's time zone (a calendar
+    day starting at LISTING_DAY_START_HOUR)."""
+    return (moment.astimezone() - timedelta(hours=LISTING_DAY_START_HOUR)).date()
 
 
 def _listing_schedule(data: dict) -> Optional[Tuple[datetime, datetime]]:
