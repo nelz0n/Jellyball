@@ -651,9 +651,11 @@ _DISALLOWED_CHANNEL_SUBSTRINGS = {
     "nbc": ("sports", "news", "universo", "comedy", "vault", "lx", "home"),
     "abc": ("news", "entertains", "kids"),
     "espn": ("deportes",),
-    # The Slovak Arena Sport 1/2, not Serbia's "Arena Sport 1 Premium" / "Premium M1".
-    "arena sport 1": ("premium",),
-    "arena sport 2": ("premium",),
+    # The Slovak Arena Sport 1/2, not the Serbian/Croatian/Bosnian ones.
+    "arena sport 1": ("premium", "serbia", "croatia", "bih"),
+    "arena sport 2": ("premium", "serbia", "croatia", "bih"),
+    # Sport1 CZ, not "Premier/Nova/Oneplay Sport 1 CZ" or "Canal+ Sport 1 CZ".
+    "sport 1 cz": ("premier", "nova", "oneplay", "canal+"),
 }
 
 
