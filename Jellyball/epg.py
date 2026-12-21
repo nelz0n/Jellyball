@@ -27,6 +27,7 @@ from catalog import (
     parse_team_schedule,
     xmltv_ts,
 )
+import external_epg
 from multiview import _multiview_member_label, MULTIVIEW_AUDIO_CHANNELS
 from stream_extractor import DEFAULT_USER_AGENT
 
@@ -571,6 +572,14 @@ async def generate_xmltv(request: Request = None):
     guide_start = now_utc - timedelta(hours=1)
     guide_end = now_utc + timedelta(days=GUIDE_HORIZON_DAYS)
     tvguide_schedules = await _fetch_tvguide_epg()
+    # Always-live channels TVGuide doesn't cover can take an external XMLTV
+    # guide (EXTERNAL_XMLTV_URLS); TVGuide wins where both list a channel.
+    external = await external_epg.schedules_for(
+        _channel_tvg_id(team_id, data) for team_id, data in stream_state.items()
+        if _channel_is_always_live(data) and _channel_listed(data)
+    )
+    if external:
+        tvguide_schedules = {**external, **tvguide_schedules}
 
     for team_id, data in stream_state.items():
         if not _channel_listed(data):

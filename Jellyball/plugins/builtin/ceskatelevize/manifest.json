@@ -1,0 +1,13 @@
+{
+    "name": "Česká televize",
+    "version": "3.0.0",
+    "api_version": 1,
+    "entry": "provider.py:CeskaTelevizeProvider",
+    "author": "Jellyball",
+    "description": "Official ČT live streams (iVysílání) for ČT sport and the other ČT channels; free in the Czech Republic.",
+    "builtin": true,
+    "linear": true,
+    "permissions": [
+        "network"
+    ]
+}

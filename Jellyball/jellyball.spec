@@ -176,6 +176,7 @@ hiddenimports = [
     "jellyfin_client",
     "dashboard_cards",
     "network_games",
+    "external_epg",
     "dns_override",
     "stream_language",
     "diaglog",

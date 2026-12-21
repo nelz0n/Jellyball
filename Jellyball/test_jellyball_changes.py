@@ -219,12 +219,12 @@ class JellyballChangesTests(unittest.TestCase):
     def test_always_live_searches_use_only_linear_providers(self):
         self.assertEqual(
             [provider.name for provider in _providers_for_search(always_live=True)],
-            ["TheTVApp", "DaddyLive", "IPTV-Org"],
+            ["TheTVApp", "DaddyLive", "Česká televize", "IPTV-Org"],
         )
         # Team searches skip providers that only list linear channels (#48).
         self.assertEqual(
             [provider.name for provider in _providers_for_search(always_live=False)],
-            [provider.name for provider in ACTIVE_PROVIDERS if provider.name != "IPTV-Org"],
+            [provider.name for provider in ACTIVE_PROVIDERS if provider.name not in ("IPTV-Org", "Česká televize")],
         )
 
     def test_playlist_request_filter_rejects_tracking_images(self):
@@ -292,11 +292,11 @@ class JellyballChangesTests(unittest.TestCase):
         self.assertEqual(headers["Origin"], "https://player.example.test")
 
     def test_active_providers_use_shared_base_configuration(self):
-        # IPTV-Org is deliberately not an HtmlAggregatorScraper: it has no event
-        # pages to scan (categories/event_path_hints are meaningless for a static
-        # playlist), so it extends BaseProvider directly instead of inheriting
-        # scan-URL machinery it would never use.
-        html_providers = [p for p in ACTIVE_PROVIDERS if p.name != "IPTV-Org"]
+        # IPTV-Org and Česká televize are deliberately not HtmlAggregatorScrapers:
+        # they have no event pages to scan (a static playlist, an API), so they
+        # extend BaseProvider directly instead of inheriting scan-URL machinery
+        # they would never use.
+        html_providers = [p for p in ACTIVE_PROVIDERS if p.name not in ("IPTV-Org", "Česká televize")]
         self.assertTrue(all(isinstance(provider, HtmlAggregatorScraper) for provider in html_providers))
         self.assertIsInstance(next(p for p in ACTIVE_PROVIDERS if p.name == "IPTV-Org"), BaseProvider)
 
@@ -374,7 +374,7 @@ class JellyballChangesTests(unittest.TestCase):
             [provider.name for provider in ACTIVE_PROVIDERS],
             [
                 "TheTVApp", "DaddyLive", "iSportSurge", "MyBuffStreams", "MethStreams", "StreamEast",
-                "Footybite", "1Stream", "Streamed", "TopStreams", "IPTV-Org",
+                "Footybite", "1Stream", "Streamed", "TopStreams", "Česká televize", "IPTV-Org",
             ],
         )
 

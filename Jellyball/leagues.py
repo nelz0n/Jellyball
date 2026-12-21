@@ -155,11 +155,14 @@ OPTIONAL_LEAGUES_BY_KEY: Dict[str, League] = {league.key: league for league in O
 # Opt-in group of always-live channels (sports_catalog.OPTIONAL_SPECIAL_CHANNELS).
 UK_SPORTS_GROUP_KEY = "uk_sports"
 UK_SPORTS_GROUP_TITLE = "UK Sports Channels"
+CZ_SK_SPORTS_GROUP_KEY = "cz_sk_sports"
+CZ_SK_SPORTS_GROUP_TITLE = "Czech & Slovak Sports"
 
 # Every opt-in catalog group, in catalog order: (key, dashboard/M3U group title).
 OPTIONAL_CATALOG_GROUPS: Tuple[Tuple[str, str], ...] = (
     *((league.key, league.group_title) for league in OPTIONAL_LEAGUES),
     (UK_SPORTS_GROUP_KEY, UK_SPORTS_GROUP_TITLE),
+    (CZ_SK_SPORTS_GROUP_KEY, CZ_SK_SPORTS_GROUP_TITLE),
 )
 OPTIONAL_GROUP_KEYS: Tuple[str, ...] = tuple(key for key, _ in OPTIONAL_CATALOG_GROUPS)
 # Settings row holding the enabled opt-in groups, comma separated ("" = none).

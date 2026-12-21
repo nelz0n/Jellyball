@@ -414,6 +414,54 @@ OPTIONAL_SPECIAL_CHANNELS: Tuple[SpecialChannel, ...] = (
                 "premier-sports-2-uk.png", "PremierSports2.uk"),
 )
 
+_TV_LOGOS_COUNTRIES = "https://raw.githubusercontent.com/tv-logo/tv-logos/main/countries/"
+
+
+def _cz_sk_channel(key: str, name: str, search_terms: Tuple[str, ...], tvg_id: str, logo: str = "") -> SpecialChannel:
+    return SpecialChannel(f"czsk_{key}", name, search_terms, _TV_LOGOS_COUNTRIES + logo if logo else "", tvg_id,
+                          "Czech & Slovak Sports")
+
+
+# Opt-in always-live Czech and Slovak sports channels (leagues.CZ_SK_SPORTS_GROUP_KEY).
+# Like the UK group: found by catalog key only, every term names one channel as
+# the IPTV listings write it, with the country where another country's channel
+# shares the name ("Sport1 (Germany)", "Sport 1 (Hungary)", Romania's "Prima
+# Sport 1-5", Serbia's "Arena Sport 1 Premium"). The tvg-ids are the ones the
+# public epgshare01 CZ/SK XMLTV guides use, so an external guide can be mapped.
+CZ_SK_SPORTS_CHANNELS: Tuple[SpecialChannel, ...] = (
+    _cz_sk_channel("ct_sport", "ČT sport", ("čt sport", "ct sport"), "ČT.sport.cz", "czech-republic/ct-sport-cz.png"),
+    _cz_sk_channel("sport1", "Sport1", ("sport1 (czech republic)", "sport 1 (slovakia)"), "Sport1.cz",
+                   "slovakia/sport1-sk.png"),
+    _cz_sk_channel("sport2", "Sport2", ("sport2", "sport 2 (slovakia)"), "Sport2.cz", "slovakia/sport2-sk.png"),
+    _cz_sk_channel("canal_plus_sport", "Canal+ Sport", ("canal+ sport sk", "canal+ sport cz"), "Canal+.Sport.cz",
+                   "slovakia/canal-plus-sport-sk.png"),
+    _cz_sk_channel("canal_plus_sport_2", "Canal+ Sport 2", ("canal+ sport 2 sk", "canal+ sport 2 cz"),
+                   "Canal+.Sport.2.cz", "czech-republic/canal-plus-sport-2-cz.png"),
+    _cz_sk_channel("canal_plus_sport_3", "Canal+ Sport 3", ("canal+ sport 3 sk", "canal+ sport 3 cz"),
+                   "CANAL+.Sport.3.HD.sk"),
+    *(
+        _cz_sk_channel(f"canal_plus_sport_{n}", f"Canal+ Sport {n}", (f"canal+ sport {n} sk", f"canal+ sport {n} cz"),
+                       f"CANAL+.Sport.{n}.HD.sk")
+        for n in (4, 5, 6, 7, 8)
+    ),
+    _cz_sk_channel("arena_sport_1", "Arena Sport 1", ("arena sport 1",), "Arena.Sport.1.HD.sk",
+                   "slovakia/arena-sport-1-sk.png"),
+    _cz_sk_channel("arena_sport_2", "Arena Sport 2", ("arena sport 2",), "Arena.Sport.2.HD.sk",
+                   "slovakia/arena-sport-2-sk.png"),
+    _cz_sk_channel("eurosport_1", "Eurosport 1 CZ", ("eurosport 1 czechia",), "Eurosport.1.cz"),
+    _cz_sk_channel("eurosport_2", "Eurosport 2 CZ", ("eurosport 2 czechia",), "Eurosport.2.cz"),
+    _cz_sk_channel("prima_sport", "Prima Sport", ("prima sport czechia",), "Prima.sport.cz"),
+    _cz_sk_channel("stvr_sport", "STVR Šport", ("sport (slovakia)", "stvr sport", ":sport"), ":ŠPORT.HD.sk"),
+    _cz_sk_channel("golf_channel", "Golf Channel CZ", ("golf channel (czech republic)",), "Golf.Channel.cz"),
+    _cz_sk_channel("sporty_tv", "Sporty TV", ("sporty tv",), "Sporty.TV.cz"),
+)
+
+# Opt-in always-live channel groups: group key -> channels.
+OPTIONAL_SPECIAL_GROUPS: Dict[str, Tuple[SpecialChannel, ...]] = {
+    "uk_sports": OPTIONAL_SPECIAL_CHANNELS,
+    "cz_sk_sports": CZ_SK_SPORTS_CHANNELS,
+}
+
 
 # ESPN's current pro abbreviations are stable and are safer logo fallbacks than
 # deriving a slug from a display name. Generic nicknames remain in aliases so
