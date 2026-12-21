@@ -30,6 +30,12 @@ from catalog import (
     STREAM_TRAIL_TIME,
     xmltv_ts,
 )
+from motorsport_schedule import (
+    current_search_terms,
+    fetch_series_schedule,
+    fetch_series_season,
+    is_series_category,
+)
 from alerts import request_jellyfin_guide_refresh_if_changed, send_alert
 from sessions import _is_placeholder_key, candidate_source_key, SESSIONS
 from multiview import _MULTIVIEW_PROCESSES
@@ -311,6 +317,45 @@ async def _scrape_network_game(team_id: str, current: dict, game: "network_games
     return merged
 
 
+def _channel_search_terms(data: dict) -> Optional[List[str]]:
+    """The terms master_scrape searches with: a series channel's follow the
+    current round (motorsport_schedule.current_search_terms), everything else
+    uses the stored terms (None lets master_scrape derive them)."""
+    category = str(data.get("category") or "")
+    if is_series_category(category):
+        return current_search_terms(category)
+    return data.get("search_terms") or None
+
+
+def _known_window_active(data: dict, now: Optional[datetime] = None) -> bool:
+    """The last schedule ESPN gave (kept while lookups fail) puts a game on now."""
+    start, stop = parse_team_schedule(data)
+    if not start or not stop:
+        return False
+    current = now or datetime.now(timezone.utc)
+    return start - STREAM_LEAD_TIME <= current <= stop + STREAM_TRAIL_TIME
+
+
+def _blind_search_throttled(team_id: str, data: dict, now: Optional[float] = None) -> bool:
+    """True when a search for this channel should wait: its schedule lookup is
+    failing, its last known game isn't on, nobody is watching it, and it already
+    searched within LOOKUP_FAILED_RESCRAPE_SECONDS."""
+    if data.get("schedule_status") != "lookup_failed":
+        return False
+    if _known_window_active(data):
+        return False
+    session = SESSIONS.peek(team_id)
+    if session is not None and session.is_watched():
+        return False
+    current = time.time() if now is None else now
+    return current - data.get("last_blind_search", 0.0) < LOOKUP_FAILED_RESCRAPE_SECONDS
+
+
+def _note_blind_search(data: dict) -> None:
+    if data.get("schedule_status") == "lookup_failed":
+        data["last_blind_search"] = time.time()
+
+
 async def _trigger_scrape_unlocked(team_id: str, force: bool = False):
     if team_id not in stream_state:
         return
@@ -319,11 +364,16 @@ async def _trigger_scrape_unlocked(team_id: str, force: bool = False):
     category = stream_state[team_id].get("category", "")
     source_id = stream_state[team_id].get("source_id", "")
     always_live = bool(stream_state[team_id].get("always_live"))
-    in_season = is_in_season(category)
     logo_url = resolve_espn_logo(team_name, category, source_id)
     previous_start = stream_state[team_id].get("start_time", "")
     previous_stop = stream_state[team_id].get("stop_time", "")
     previous_event_name = str(stream_state[team_id].get("event_name") or "")
+    series_channel = is_series_category(category)
+    if series_channel and not always_live:
+        # A series' season comes from ESPN's calendar: refresh the cache
+        # is_in_season() reads (cached for hours, so normally no request).
+        await fetch_series_season(category)
+    in_season = is_in_season(category)
     if always_live:
         start_utc, stop_utc = None, None
         schedule_ok = True
@@ -332,6 +382,9 @@ async def _trigger_scrape_unlocked(team_id: str, force: bool = False):
         # polling a league that has no games to find.
         start_utc, stop_utc = None, None
         schedule_ok = True
+    elif series_channel:
+        # Every session of every race weekend: the current or next one.
+        start_utc, stop_utc, schedule_ok = await fetch_series_schedule(category)
     else:
         start_utc, stop_utc, schedule_ok = await fetch_espn_team_schedule(team_name, query, category, source_id)
 
@@ -344,6 +397,13 @@ async def _trigger_scrape_unlocked(team_id: str, force: bool = False):
         in_season=in_season, always_live=always_live, schedule_ok=schedule_ok,
         previous_start=previous_start, previous_stop=previous_stop,
     )
+    if schedule_status == "lookup_failed" and current.get("schedule_status") != "lookup_failed":
+        LOGGER.warning(
+            "Schedule lookup failing team=%s: searching at most every %ds until it recovers",
+            team_id, int(LOOKUP_FAILED_RESCRAPE_SECONDS),
+        )
+    elif schedule_status != "lookup_failed" and current.get("schedule_status") == "lookup_failed":
+        LOGGER.info("Schedule lookup recovered team=%s status=%s", team_id, schedule_status)
     current["schedule_status"] = schedule_status
 
     current["logo_url"] = logo_url or current.get("logo_url", "")
@@ -401,6 +461,10 @@ async def _trigger_scrape_unlocked(team_id: str, force: bool = False):
         # standby list at HEALTHY_RESCRAPE_SECONDS, or sooner once it degrades.
         return
 
+    if not force and _blind_search_throttled(team_id, current):
+        return
+    _note_blind_search(current)
+
     previous_candidates = current.get("candidates", [])
     if game is not None:
         new_candidates = await _scrape_network_game(team_id, current, game, query, team_name)
@@ -409,7 +473,7 @@ async def _trigger_scrape_unlocked(team_id: str, force: bool = False):
             query,
             team_name=team_name,
             team_id=team_id,
-            search_terms=current.get("search_terms") or None,
+            search_terms=_channel_search_terms(current),
             always_live=always_live,
         )
     current = stream_state.get(team_id)
@@ -517,6 +581,12 @@ HEALTH_PROBE_TIMEOUT = _positive_env_number("HEALTH_PROBE_TIMEOUT", 12.0)
 STANDBY_PROBES_PER_CHANNEL = bounded_int(os.getenv("STANDBY_PROBES_PER_CHANNEL", "5"), 5, 1, 50)
 UNWATCHED_STANDBY_INTERVAL = _positive_env_number("UNWATCHED_STANDBY_INTERVAL", 300.0)
 HEALTHY_RESCRAPE_SECONDS = _positive_env_number("HEALTHY_RESCRAPE_SECONDS", 1800.0)
+# While ESPN's schedule lookup fails a channel can't tell whether its game is on,
+# so it stays in window (discovery must still work). Without a cap that meant
+# every channel searching every provider around the clock; with it a channel
+# outside its last known game window that nobody is watching searches at most
+# this often until ESPN answers again.
+LOOKUP_FAILED_RESCRAPE_SECONDS = _positive_env_number("LOOKUP_FAILED_RESCRAPE_SECONDS", 1800.0)
 STARTUP_SCRAPE_SPREAD_SECONDS = bounded_float(os.getenv("STARTUP_SCRAPE_SPREAD_SECONDS", "45"), 45.0, 0.0, 600.0)
 # While every candidate is marked failed, keep probing them all (watched or
 # not) and recover on the first that plays again.
@@ -853,7 +923,10 @@ def _handle_candidates_exhausted(team_id: str, data: dict, team_name: str) -> No
             f"send exhausted-stream alert team={team_id}",
         )
     if current_time - data.get("last_emergency_scrape", 0.0) >= EMERGENCY_SCRAPE_COOLDOWN:
+        if _blind_search_throttled(team_id, data):
+            return
         data["last_emergency_scrape"] = current_time
+        _note_blind_search(data)
         _spawn_background_task(emergency_rescrape(team_id), f"emergency rescrape team={team_id}")
 
 
@@ -889,7 +962,7 @@ async def emergency_rescrape(team_id: str) -> None:
             data["query"],
             team_name=data.get("name", team_id),
             team_id=team_id,
-            search_terms=data.get("search_terms") or None,
+            search_terms=_channel_search_terms(data),
             always_live=bool(data.get("always_live")),
             on_partial=_install_partial,
         )
