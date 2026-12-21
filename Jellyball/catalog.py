@@ -13,6 +13,7 @@ from typing import Callable, Dict, Iterable, List, Optional, Tuple
 import httpx
 
 from config import _log_failure, _safe_team_id, LOGGER
+import external_epg
 import network_games
 import state
 from leagues import (
@@ -504,6 +505,8 @@ def _channel_logo_url(data: dict) -> str:
         data.get("logo_url")
         or (special_channel.logo_url if special_channel else "")
         or resolve_espn_logo(data.get("name", ""), data.get("category", ""), data.get("source_id", ""))
+        # Last: the icon an external XMLTV guide gives the channel (external_epg).
+        or external_epg.icon_for(str(data.get("tvg_id") or (special_channel.tvg_id if special_channel else "")))
     )
 
 

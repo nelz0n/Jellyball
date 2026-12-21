@@ -29,6 +29,8 @@ PUBLIC_BY_DESIGN = {
     "/readyz",
     "/playlist.m3u",
     "/epg.xml",
+    # The guide's programme images (guide_logos): Jellyfin fetches them like the guide.
+    "/logo/{team_id}.png",
     # Playback: Jellyfin's ffmpeg and the player fetch these with no credentials.
     "/stream/{team_id}",
     "/stream/{team_id}.m3u8",

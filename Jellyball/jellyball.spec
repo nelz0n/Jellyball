@@ -184,6 +184,7 @@ hiddenimports = [
     "auto_grid",
     "recording_breaks",
     "external_epg",
+    "guide_logos",
     "dns_override",
     "stream_language",
     "diaglog",
