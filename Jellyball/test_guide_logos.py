@@ -124,6 +124,9 @@ class ExternalIconTests(unittest.TestCase):
             self.assertEqual(catalog._channel_logo_url(data), "https://icons.example/c3.png")
         with patch.dict(external_epg._ICONS, {}, clear=True):
             self.assertEqual(catalog._channel_logo_url(data), "")
+        with patch.dict(external_epg._ICONS, {"CANAL+.Sport.3.HD.sk": "https://www.sms.cz/loga/velka/c3.png"}, clear=True):
+            # www.sms.cz refuses modern TLS ("dh key too small"); its plain HTTP works.
+            self.assertEqual(catalog._channel_logo_url(data), "http://www.sms.cz/loga/velka/c3.png")
         data["logo_url"] = LOGO  # an own logo always wins
         with patch.dict(external_epg._ICONS, {"CANAL+.Sport.3.HD.sk": "https://icons.example/c3.png"}, clear=True):
             self.assertEqual(catalog._channel_logo_url(data), LOGO)

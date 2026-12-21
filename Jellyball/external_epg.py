@@ -16,6 +16,7 @@ import gzip
 import io
 import os
 import time
+import urllib.parse
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from typing import Dict, FrozenSet, Iterable, List, Optional, Tuple
@@ -57,11 +58,24 @@ _CACHE: Dict[str, object] = {"schedules": {}, "wanted": frozenset(), "loaded_at"
 _ICONS: Dict[str, str] = {}
 
 
+# Icon hosts whose HTTPS current TLS clients refuse (www.sms.cz, behind the
+# epgshare01 CZ/SK icons, offers only a too-small DH key: "dh key too small"),
+# while the same path works over plain HTTP.
+HTTP_ONLY_ICON_HOSTS = frozenset({"www.sms.cz", "sms.cz"})
+
+
+def _usable_icon(url: str) -> str:
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme == "https" and parts.hostname in HTTP_ONLY_ICON_HOSTS:
+        return urllib.parse.urlunsplit(parts._replace(scheme="http"))
+    return url
+
+
 def icon_for(tvg_id: str) -> str:
     """The external guides' icon for a channel (under its tvg-id or an alias), or ""."""
     for guide_id in _guide_ids(tvg_id or ""):
         if _ICONS.get(guide_id):
-            return _ICONS[guide_id]
+            return _usable_icon(_ICONS[guide_id])
     return ""
 _LOCK = asyncio.Lock()
 
