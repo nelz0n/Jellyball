@@ -2,6 +2,7 @@
 including the tvguide.com EPG fetch and Multi-View programme composition.
 """
 
+import os
 import time
 import urllib.parse
 from datetime import datetime, timedelta, timezone
@@ -28,6 +29,7 @@ from catalog import (
     xmltv_ts,
 )
 import external_epg
+import guide_logos
 from multiview import _multiview_member_label, MULTIVIEW_AUDIO_CHANNELS
 from stream_extractor import DEFAULT_USER_AGENT
 
@@ -553,6 +555,17 @@ def _multiview_programmes(
 async def generate_xmltv(request: Request = None):
     now_utc = datetime.now(timezone.utc)
     xml = ['<?xml version="1.0" encoding="UTF-8"?>', '<tv>']
+    # Always-live channels TVGuide doesn't cover can take an external XMLTV
+    # guide (EXTERNAL_XMLTV_URLS); loaded first, so a channel without a logo of
+    # its own already has the guide's icon in its <channel> element below.
+    external = await external_epg.schedules_for(
+        _channel_tvg_id(team_id, data) for team_id, data in stream_state.items()
+        if _channel_is_always_live(data) and _channel_listed(data)
+    )
+    # Programme images: the channel logo squared (guide_logos), since clients
+    # crop a programme's image to a square or poster box. Needs a base URL
+    # Jellyfin can reach: the request's, or PUBLIC_BASE_URL.
+    square_base = _public_base_url(request) if request is not None or os.getenv("PUBLIC_BASE_URL") else ""
 
     for team_id, data in stream_state.items():
         if not _channel_listed(data):
@@ -572,12 +585,7 @@ async def generate_xmltv(request: Request = None):
     guide_start = now_utc - timedelta(hours=1)
     guide_end = now_utc + timedelta(days=GUIDE_HORIZON_DAYS)
     tvguide_schedules = await _fetch_tvguide_epg()
-    # Always-live channels TVGuide doesn't cover can take an external XMLTV
-    # guide (EXTERNAL_XMLTV_URLS); TVGuide wins where both list a channel.
-    external = await external_epg.schedules_for(
-        _channel_tvg_id(team_id, data) for team_id, data in stream_state.items()
-        if _channel_is_always_live(data) and _channel_listed(data)
-    )
+    # TVGuide wins where both list a channel.
     if external:
         tvguide_schedules = {**external, **tvguide_schedules}
 
@@ -595,6 +603,12 @@ async def generate_xmltv(request: Request = None):
                 xml.extend(_programme_xml_lines(audio_id, programmes))
         else:
             programmes = _channel_programmes(team_id, data, guide_start, guide_end, tvguide_schedules)
+            logo = _channel_logo_url(data)
+            if square_base and logo:
+                square = square_base + guide_logos.square_logo_path(team_id)
+                for programme in programmes:
+                    if programme.get("icon") == logo:
+                        programme["icon"] = square
             xml.extend(_programme_xml_lines(channel_id, programmes))
 
     xml.append('</tv>')

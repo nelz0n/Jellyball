@@ -177,6 +177,7 @@ hiddenimports = [
     "dashboard_cards",
     "network_games",
     "external_epg",
+    "guide_logos",
     "dns_override",
     "stream_language",
     "diaglog",

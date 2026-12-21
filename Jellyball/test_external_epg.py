@@ -70,7 +70,7 @@ class ScheduleTests(unittest.TestCase):
         download = AsyncMock(return_value=gzip.compress(data) if data else None)
         with patch.object(external_epg, "EXTERNAL_XMLTV_URLS", list(urls)), \
                 patch.object(external_epg, "_download", download), \
-                patch.object(external_epg, "parse_xmltv", lambda d, w, now=None: _PARSE(d, w, NOW)), \
+                patch.object(external_epg, "parse_xmltv", lambda d, w, now=None, icons=None: _PARSE(d, w, NOW, icons)), \
                 patch.object(external_epg.LOGGER, "info"):
             return asyncio.run(external_epg.schedules_for(wanted)), download.await_count
 
@@ -139,7 +139,7 @@ class AliasTests(unittest.TestCase):
     def _run(self, wanted):
         with patch.object(external_epg, "EXTERNAL_XMLTV_URLS", ["https://epg.example/ie.xml.gz"]), \
                 patch.object(external_epg, "_download", AsyncMock(return_value=ALIASED)), \
-                patch.object(external_epg, "parse_xmltv", lambda d, w, now=None: _PARSE(d, w, NOW)), \
+                patch.object(external_epg, "parse_xmltv", lambda d, w, now=None, icons=None: _PARSE(d, w, NOW, icons)), \
                 patch.object(external_epg.LOGGER, "info"):
             return asyncio.run(external_epg.schedules_for(wanted))
 

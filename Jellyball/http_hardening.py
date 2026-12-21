@@ -208,10 +208,11 @@ def client_ip_text(scope) -> str:
 
 # The endpoints Jellyfin (its tuner and ffmpeg) and the player use without a
 # password: the playlist, the guide, channel and Multi-View audio streams, and
-# the signed relay. /healthz stays reachable for monitoring.
+# the signed relay, and the guide's square logos. /healthz stays reachable for monitoring.
 _PLAYBACK_PATH_RE = re.compile(
     r"^/(?:playlist\.m3u|epg\.xml|substream\.m3u8|resource|chunk(?:\.(?:ts|mp4|aac|vtt))?)$"
     r"|^/stream/"
+    r"|^/logo/"
     r"|^/multiview/[^/]+/audio[-/]"
 )
 

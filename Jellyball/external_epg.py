@@ -53,6 +53,16 @@ EPG_ALIASES: Dict[str, Tuple[str, ...]] = {
 }
 
 _CACHE: Dict[str, object] = {"schedules": {}, "wanted": frozenset(), "loaded_at": 0.0, "attempt_at": 0.0}
+# Guide id -> channel icon URL from the guides' <channel> elements.
+_ICONS: Dict[str, str] = {}
+
+
+def icon_for(tvg_id: str) -> str:
+    """The external guides' icon for a channel (under its tvg-id or an alias), or ""."""
+    for guide_id in _guide_ids(tvg_id or ""):
+        if _ICONS.get(guide_id):
+            return _ICONS[guide_id]
+    return ""
 _LOCK = asyncio.Lock()
 
 
@@ -67,10 +77,13 @@ def _parse_time(value: str) -> Optional[datetime]:
     return None
 
 
-def parse_xmltv(data: bytes, wanted: FrozenSet[str], now: Optional[datetime] = None) -> Dict[str, List[dict]]:
+def parse_xmltv(
+    data: bytes, wanted: FrozenSet[str], now: Optional[datetime] = None, icons: Optional[Dict[str, str]] = None,
+) -> Dict[str, List[dict]]:
     """Programmes of the `wanted` channel ids in an XMLTV document (gzip or
     plain) that overlap the next HORIZON, sorted by start. Streamed: the
-    document is never held in memory as a whole."""
+    document is never held in memory as a whole. When `icons` is given, the
+    wanted channels' <icon src> (http/https only) are added to it."""
     current = now or datetime.now(timezone.utc)
     window_start, window_end = current - timedelta(hours=1), current + HORIZON
     stream = gzip.GzipFile(fileobj=io.BytesIO(data)) if data[:2] == b"\x1f\x8b" else io.BytesIO(data)
@@ -82,8 +95,14 @@ def parse_xmltv(data: bytes, wanted: FrozenSet[str], now: Optional[datetime] = N
                 root = element
             continue
         if element.tag != "programme":
-            if element.tag == "channel" and root is not None:
-                root.clear()
+            if element.tag == "channel":
+                channel_id = element.get("id") or ""
+                icon = element.find("icon")
+                src = (icon.get("src") or "").strip() if icon is not None else ""
+                if icons is not None and channel_id in wanted and src.startswith(("https://", "http://")):
+                    icons.setdefault(channel_id, src)
+                if root is not None:
+                    root.clear()
             continue
         channel = element.get("channel") or ""
         if channel in wanted:
@@ -152,13 +171,14 @@ async def schedules_for(wanted_ids: Iterable[str]) -> Dict[str, List[dict]]:
         owns = state.SHARED_HTTP_CLIENT is None
         client = state.SHARED_HTTP_CLIENT or httpx.AsyncClient(timeout=60.0, follow_redirects=False)
         merged: Dict[str, List[dict]] = {}
+        icons: Dict[str, str] = {}
         try:
             for url in EXTERNAL_XMLTV_URLS:
                 data = await _download(client, url)
                 if not data:
                     continue
                 try:
-                    parsed = await asyncio.to_thread(parse_xmltv, data, lookup)
+                    parsed = await asyncio.to_thread(parse_xmltv, data, lookup, None, icons)
                 except ET.ParseError as exc:
                     _log_failure(f"parse external XMLTV {url}", exc)
                     continue
@@ -169,5 +189,6 @@ async def schedules_for(wanted_ids: Iterable[str]) -> Dict[str, List[dict]]:
                 await client.aclose()
         if merged or not cached:
             _CACHE.update(schedules=merged, wanted=wanted, loaded_at=time.monotonic())
+            _ICONS.update(icons)
             LOGGER.info("External XMLTV loaded channels=%d of %d wanted", len(_subset(merged, wanted)), len(wanted))
         return _subset(_CACHE["schedules"], wanted)  # type: ignore[arg-type]

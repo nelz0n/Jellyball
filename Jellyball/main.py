@@ -92,6 +92,7 @@ import diaglog
 import network_games
 import provider_settings
 import epg
+import guide_logos
 from tunables import _load_tunable_overrides
 import routes_stream
 import routes_api
@@ -507,6 +508,7 @@ app.include_router(routes_api.router)
 app.include_router(routes_stream.router)
 app.include_router(legacy_proxy.router)
 app.include_router(epg.router)
+app.include_router(guide_logos.router)
 app.include_router(routes_dashboard.router)
 # Included last, so a lane can never shadow an established route.
 for _lane_router in (
