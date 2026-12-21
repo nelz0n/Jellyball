@@ -125,6 +125,13 @@ class CeskaTelevizeProviderTests(unittest.TestCase):
         self.assertEqual((results[0]["url"], results[0]["provider"], results[0]["match_title"]),
                          (CDN, "Česká televize", "ČT sport"))
         self.assertEqual(results[0]["referer"], "https://www.ceskatelevize.cz/")
+        # The engine's quality ranking reads "quality" as a dict it fills itself.
+        self.assertNotIn("quality", results[0])
+        from stream_extractor import extract_stream_quality  # noqa: F401 - the consumer of that dict
+        import scrapers
+        merged, _ = __import__("failover")._merge_stream_candidates([], 0, results, keep_active=False)
+        self.assertEqual(merged[0]["url"], CDN)
+        self.assertIsNotNone(scrapers)
 
     def test_other_channels_make_no_request(self):
         for terms in (["sky sports football"], ["espn"], ["sport1 (czech republic)"], ["buffalo bills"]):
