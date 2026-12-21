@@ -30,19 +30,42 @@ LISTINGS = [
     "Sport 1 (Slovakia)", "Sport 2 (Hungary)", "Sport 2 (Slovakia)", "Sport1 (Czech Republic)",
     "Sport1 (Czech Republic) HD", "Sport1 (Germany) (540p)", "Sport2", "Sport2 HD", "Sporty TV",
     "Sky Sports Football", "TNT Sports 2 UK", "ESPN", "Ziggo Sport 2 (1080p)", "Eurosport 4K Czechia",
+    # DaddyLive's 24/7 list (December 2026)
+    "CT Sport CZ", "Sport 1 CZ", "Canal+ Sport CZ", "Canal+ Sport 2 CZ", "Canal+ Sport 8 CZ", "Canal+ Sport 5 Poland",
+    "Canal+ Sport 2 Afrique", "EuroSport 1 CZ", "EuroSport 2 CZ", "EuroSport 1 HU", "RTVS Sport Slovakia",
+    "JOJ Šport SK", "JOJ SK", "Nova Sport 1 CZ", "Nova Sport 3 SK", "Nova Sport 6 CZ", "Nova Sport Serbia",
+    "Nova Sports 1 Greece", "Oneplay Sport 1 CZ", "OnePlay Sport 4 CZ", "OnePlay MD2 CZ", "Premier Sport 1 CZ",
+    "Premier Sport 3 CZ", "Premier Sports Ireland 1", "Arena Sport 1 Serbia", "Arena Sport 2 Croatia",
+    "Arena Sport 1 BiH",
 ]
 EXPECTED = {
-    "czsk_ct_sport": ["CT Sport (720p)"],
-    "czsk_sport1": ["Sport 1 (Slovakia)", "Sport1 (Czech Republic)", "Sport1 (Czech Republic) HD"],
+    "czsk_ct_sport": ["CT Sport (720p)", "CT Sport CZ"],
+    "czsk_sport1": ["Sport 1 (Slovakia)", "Sport 1 CZ", "Sport1 (Czech Republic)", "Sport1 (Czech Republic) HD"],
     "czsk_sport2": ["Sport 2 (Slovakia)", "Sport2", "Sport2 HD"],
-    "czsk_canal_plus_sport": ["Canal+ Sport SK"],
-    **{f"czsk_canal_plus_sport_{n}": [f"Canal+ Sport {n} SK"] for n in range(2, 9)},
+    "czsk_canal_plus_sport": ["Canal+ Sport CZ", "Canal+ Sport SK"],
+    **{f"czsk_canal_plus_sport_{n}": [f"Canal+ Sport {n} SK"] for n in range(3, 8)},
+    "czsk_canal_plus_sport_2": ["Canal+ Sport 2 CZ", "Canal+ Sport 2 SK"],
+    "czsk_canal_plus_sport_8": ["Canal+ Sport 8 CZ", "Canal+ Sport 8 SK"],
     "czsk_arena_sport_1": ["Arena Sport 1"],
     "czsk_arena_sport_2": ["Arena Sport 2"],
-    "czsk_eurosport_1": ["Eurosport 1 Czechia"],
-    "czsk_eurosport_2": ["Eurosport 2 Czechia"],
+    "czsk_eurosport_1": ["EuroSport 1 CZ", "Eurosport 1 Czechia"],
+    "czsk_eurosport_2": ["EuroSport 2 CZ", "Eurosport 2 Czechia"],
     "czsk_prima_sport": ["Prima Sport Czechia"],
-    "czsk_stvr_sport": ["Sport (Slovakia) (1080p)"],
+    "czsk_stvr_sport": ["RTVS Sport Slovakia", "Sport (Slovakia) (1080p)"],
+    "czsk_joj_sport": ["JOJ Šport SK"],
+    "czsk_nova_sport_1": ["Nova Sport 1 CZ"],
+    "czsk_nova_sport_2": [],
+    "czsk_nova_sport_3": ["Nova Sport 3 SK"],
+    "czsk_nova_sport_4": [],
+    "czsk_nova_sport_5": [],
+    "czsk_nova_sport_6": ["Nova Sport 6 CZ"],
+    "czsk_oneplay_sport_1": ["Oneplay Sport 1 CZ"],
+    "czsk_oneplay_sport_2": [],
+    "czsk_oneplay_sport_3": [],
+    "czsk_oneplay_sport_4": ["OnePlay Sport 4 CZ"],
+    "czsk_premier_sport_1": ["Premier Sport 1 CZ"],
+    "czsk_premier_sport_2": [],
+    "czsk_premier_sport_3": ["Premier Sport 3 CZ"],
     "czsk_golf_channel": ["Golf Channel (Czech Republic)"],
     "czsk_sporty_tv": ["Sporty TV"],
 }
@@ -112,6 +135,24 @@ CDN = "https://ivys-nw-cdn.o2tv.cz/cdn/uri/get/?token=abc&contentId=402&streamTy
 def _api(main=CDN, blocked=False, status=200):
     return lambda request: httpx.Response(
         status, json={"id": 402, "streamUrls": {"main": main, "isBlocked": blocked}}, request=request)
+
+
+class LanguageTests(unittest.TestCase):
+    def test_czech_and_slovak_listings_are_tagged_with_their_language(self):
+        import stream_language
+
+        cases = {"Canal+ Sport CZ": "ces", "Eurosport 1 Czechia": "ces", "Nova Sport 3 SK": "slk",
+                 "RTVS Sport Slovakia": "slk", "Sky Sports Football UK": "eng", "Skate TV": None}
+        for name, code in cases.items():
+            with self.subTest(name=name):
+                self.assertEqual(stream_language.detect_language(name), code)
+        self.assertEqual(stream_language.parse_languages("eng, ces, slk"), ["eng", "ces", "slk"])
+        # With those preferred, a provider's language filter opens the listings
+        # (before, "CZ"/"SK" only marked them as some non-English region).
+        with patch.object(stream_language, "preferred_languages", return_value=["eng", "ces", "slk"]):
+            self.assertTrue(stream_language.listing_allowed("Nova Sport 3 SK", lambda _: True))
+        with patch.object(stream_language, "preferred_languages", return_value=["eng"]):
+            self.assertFalse(stream_language.listing_allowed("Nova Sport 3 SK", lambda _: False))
 
 
 class CeskaTelevizeProviderTests(unittest.TestCase):

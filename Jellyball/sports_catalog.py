@@ -430,7 +430,7 @@ def _cz_sk_channel(key: str, name: str, search_terms: Tuple[str, ...], tvg_id: s
 # public epgshare01 CZ/SK XMLTV guides use, so an external guide can be mapped.
 CZ_SK_SPORTS_CHANNELS: Tuple[SpecialChannel, ...] = (
     _cz_sk_channel("ct_sport", "ČT sport", ("čt sport", "ct sport"), "ČT.sport.cz", "czech-republic/ct-sport-cz.png"),
-    _cz_sk_channel("sport1", "Sport1", ("sport1 (czech republic)", "sport 1 (slovakia)"), "Sport1.cz",
+    _cz_sk_channel("sport1", "Sport1", ("sport1 (czech republic)", "sport 1 (slovakia)", "sport 1 cz"), "Sport1.cz",
                    "slovakia/sport1-sk.png"),
     _cz_sk_channel("sport2", "Sport2", ("sport2", "sport 2 (slovakia)"), "Sport2.cz", "slovakia/sport2-sk.png"),
     _cz_sk_channel("canal_plus_sport", "Canal+ Sport", ("canal+ sport sk", "canal+ sport cz"), "Canal+.Sport.cz",
@@ -448,10 +448,25 @@ CZ_SK_SPORTS_CHANNELS: Tuple[SpecialChannel, ...] = (
                    "slovakia/arena-sport-1-sk.png"),
     _cz_sk_channel("arena_sport_2", "Arena Sport 2", ("arena sport 2",), "Arena.Sport.2.HD.sk",
                    "slovakia/arena-sport-2-sk.png"),
-    _cz_sk_channel("eurosport_1", "Eurosport 1 CZ", ("eurosport 1 czechia",), "Eurosport.1.cz"),
-    _cz_sk_channel("eurosport_2", "Eurosport 2 CZ", ("eurosport 2 czechia",), "Eurosport.2.cz"),
+    _cz_sk_channel("eurosport_1", "Eurosport 1 CZ", ("eurosport 1 czechia", "eurosport 1 cz"), "Eurosport.1.cz"),
+    _cz_sk_channel("eurosport_2", "Eurosport 2 CZ", ("eurosport 2 czechia", "eurosport 2 cz"), "Eurosport.2.cz"),
     _cz_sk_channel("prima_sport", "Prima Sport", ("prima sport czechia",), "Prima.sport.cz"),
-    _cz_sk_channel("stvr_sport", "STVR Šport", ("sport (slovakia)", "stvr sport", ":sport"), ":ŠPORT.HD.sk"),
+    _cz_sk_channel("stvr_sport", "STVR Šport", ("sport (slovakia)", "stvr sport", ":sport", "rtvs sport"), ":ŠPORT.HD.sk"),
+    _cz_sk_channel("joj_sport", "JOJ Šport", ("joj šport", "joj sport"), "JOJ.Šport.cz", "slovakia/joj-sport-sk.png"),
+    *(
+        _cz_sk_channel(f"nova_sport_{n}", f"Nova Sport {n}", (f"nova sport {n} cz", f"nova sport {n} sk"),
+                       f"Nova.Sport.{n}.cz", f"czech-republic/nova-sport-{n}-cz.png")
+        for n in range(1, 7)
+    ),
+    *(
+        _cz_sk_channel(f"oneplay_sport_{n}", f"Oneplay Sport {n}", (f"oneplay sport {n} cz",),
+                       f"Oneplay.Sport.{n}.cz", f"czech-republic/oneplay-sport-{n}-cz.png")
+        for n in range(1, 5)
+    ),
+    *(
+        _cz_sk_channel(f"premier_sport_{n}", f"Premier Sport {n}", (f"premier sport {n} cz",), f"Premier.Sport.{n}.cz")
+        for n in range(1, 4)
+    ),
     _cz_sk_channel("golf_channel", "Golf Channel CZ", ("golf channel (czech republic)",), "Golf.Channel.cz"),
     _cz_sk_channel("sporty_tv", "Sporty TV", ("sporty tv",), "Sporty.TV.cz"),
 )

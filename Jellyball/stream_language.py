@@ -30,6 +30,7 @@ LANGUAGES: Dict[str, str] = {
     "rus": "Russian", "pol": "Polish", "tur": "Turkish", "ell": "Greek",
     "ron": "Romanian", "hun": "Hungarian", "ces": "Czech", "hin": "Hindi",
     "zho": "Chinese", "jpn": "Japanese", "kor": "Korean", "swe": "Swedish",
+    "slk": "Slovak",
 }
 _NAME_TO_CODE = {name.casefold(): code for code, name in LANGUAGES.items()}
 _NAME_TO_CODE.update({"castilian": "spa", "flemish": "nld", "mandarin": "zho", "cantonese": "zho"})
@@ -55,6 +56,10 @@ _MARKERS: Dict[str, str] = {
     "russia": "rus", "russian": "rus", "poland": "pol", "polska": "pol",
     "turkiye": "tur", "türkiye": "tur", "turkey": "tur", "turkish": "tur",
     "greece": "ell", "greek": "ell", "romania": "ron", "hungary": "hun", "czech": "ces",
+    # Czech and Slovak listings say so by country or code ("Canal+ Sport CZ",
+    # "Nova Sport 3 SK", "RTVS Sport Slovakia").
+    "czechia": "ces", "cz": "ces", "cesko": "ces", "česko": "ces",
+    "slovakia": "slk", "slovak": "slk", "sk": "slk", "slovensko": "slk",
     "hindi": "hin", "japan": "jpn", "korea": "kor", "china": "zho", "sweden": "swe",
     "usa": "eng", "us": "eng", "uk": "eng", "english": "eng", "united states": "eng",
 }
