@@ -183,6 +183,7 @@ hiddenimports = [
     "on_demand",
     "auto_grid",
     "recording_breaks",
+    "external_epg",
     "dns_override",
     "stream_language",
     "diaglog",

@@ -198,12 +198,15 @@ UK_SPORTS_GROUP_TITLE = "UK Sports Channels"
 # series, following every session of every round.
 MOTORSPORT_GROUP_KEY = "motorsport"
 MOTORSPORT_GROUP_TITLE = "Motorsport"
+CZ_SK_SPORTS_GROUP_KEY = "cz_sk_sports"
+CZ_SK_SPORTS_GROUP_TITLE = "Czech & Slovak Sports"
 
 # Every opt-in catalog group, in catalog order: (key, dashboard/M3U group title).
 OPTIONAL_CATALOG_GROUPS: Tuple[Tuple[str, str], ...] = (
     *((league.key, league.group_title) for league in OPTIONAL_LEAGUES),
     (UK_SPORTS_GROUP_KEY, UK_SPORTS_GROUP_TITLE),
     (MOTORSPORT_GROUP_KEY, MOTORSPORT_GROUP_TITLE),
+    (CZ_SK_SPORTS_GROUP_KEY, CZ_SK_SPORTS_GROUP_TITLE),
 )
 OPTIONAL_GROUP_KEYS: Tuple[str, ...] = tuple(key for key, _ in OPTIONAL_CATALOG_GROUPS)
 # Settings row holding the enabled opt-in groups, comma separated ("" = none).

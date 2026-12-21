@@ -33,7 +33,7 @@ from network_safety import bounded_float, safe_get
 from optional_leagues import optional_records
 from sports_catalog import (
     ESPN_DIRECTORY_ENDPOINTS,
-    OPTIONAL_SPECIAL_CHANNELS,
+    OPTIONAL_SPECIAL_GROUPS,
     parse_espn_team_directory,
     SEASON_WINDOWS,
     SPECIAL_CHANNELS,
@@ -257,7 +257,10 @@ def _catalog_display_name(category: str, record: TeamSlug) -> str:
 
 # The opt-in UK channels are found by catalog key only: their names are not
 # labels below, so a custom channel that shares one keeps its own metadata.
-_SPECIAL_CHANNELS_BY_KEY = {channel.key: channel for channel in (*SPECIAL_CHANNELS, *OPTIONAL_SPECIAL_CHANNELS)}
+_SPECIAL_CHANNELS_BY_KEY = {
+    channel.key: channel
+    for channel in (*SPECIAL_CHANNELS, *(c for group in OPTIONAL_SPECIAL_GROUPS.values() for c in group))
+}
 
 
 def _normalize_channel_label(value: object) -> str:
@@ -575,9 +578,9 @@ def _optional_team_catalog_entry(category: str, record: TeamSlug) -> dict:
     return entry
 
 
-def _optional_special_catalog_entry(channel) -> dict:
+def _optional_special_catalog_entry(channel, group_key: str = UK_SPORTS_GROUP_KEY) -> dict:
     entry = _special_catalog_entry(channel)
-    entry["catalog_group"] = UK_SPORTS_GROUP_KEY
+    entry["catalog_group"] = group_key
     return entry
 
 
@@ -601,8 +604,9 @@ def _optional_catalog_entries(groups: Iterable[str]) -> List[dict]:
     for league in OPTIONAL_LEAGUES:
         if league.key in enabled:
             entries.extend(_optional_team_catalog_entry(league.key, record) for record in optional_records(league.key))
-    if UK_SPORTS_GROUP_KEY in enabled:
-        entries.extend(_optional_special_catalog_entry(channel) for channel in OPTIONAL_SPECIAL_CHANNELS)
+    for group_key, channels in OPTIONAL_SPECIAL_GROUPS.items():
+        if group_key in enabled:
+            entries.extend(_optional_special_catalog_entry(channel, group_key) for channel in channels)
     if MOTORSPORT_GROUP_KEY in enabled:
         entries.extend(_series_catalog_entry(series) for series in SERIES)
     return entries

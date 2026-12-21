@@ -30,6 +30,7 @@ from catalog import (
 )
 from motorsport_schedule import cached_series_sessions, fetch_series_sessions, is_series_category, Session
 import auto_grid
+import external_epg
 from multiview import _multiview_member_label, MULTIVIEW_AUDIO_CHANNELS
 from stream_extractor import DEFAULT_USER_AGENT
 
@@ -652,6 +653,14 @@ async def generate_xmltv(request: Request = None):
     for series_key in sorted({str(d.get("category") or "") for d in stream_state.values()}):
         if is_series_category(series_key):
             await fetch_series_sessions(series_key)
+    # Always-live channels TVGuide doesn't cover can take an external XMLTV
+    # guide (EXTERNAL_XMLTV_URLS); TVGuide wins where both list a channel.
+    external = await external_epg.schedules_for(
+        _channel_tvg_id(team_id, data) for team_id, data in stream_state.items()
+        if _channel_is_always_live(data) and _channel_listed(data)
+    )
+    if external:
+        tvguide_schedules = {**external, **tvguide_schedules}
 
     for team_id, data in listed:
         channel_id = _channel_tvg_id(team_id, data)

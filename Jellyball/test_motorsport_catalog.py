@@ -61,7 +61,7 @@ class CatalogEntryTests(unittest.TestCase):
         self.assertIn(F1_KEY, self._keys())
 
     def test_motorsport_is_an_opt_in_group(self):
-        self.assertEqual(leagues.OPTIONAL_CATALOG_GROUPS[-1], ("motorsport", "Motorsport"))
+        self.assertIn(("motorsport", "Motorsport"), leagues.OPTIONAL_CATALOG_GROUPS)
         self.assertEqual(leagues.parse_optional_groups("Motorsport"), ("motorsport",))
         # The group key is not a series or league key, so it never names a channel's category.
         self.assertNotIn("motorsport", leagues.SERIES_BY_KEY)

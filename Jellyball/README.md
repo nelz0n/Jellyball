@@ -334,6 +334,8 @@ below, commented out at its default.
 | `JELLYFIN_TASK_ID` | *(empty)* | "Refresh Guide Data" task ID (auto-detected if blank) |
 | `JELLYFIN_AUTO_REFRESH_MIN_INTERVAL` | `600` | Minimum seconds between automatic guide-refresh triggers |
 | `JELLYFIN_XMLTV_FOLLOW_UP_SECONDS` | `3720` | After a guide refresh, refresh once more this many seconds later, when Jellyfin's one-hour cache of the XMLTV file has expired (a refresh inside that hour re-reads the old file, so new channels stay empty); `0` turns it off |
+| `EXTERNAL_XMLTV_URLS` | *(empty)* | Comma-separated XMLTV guides (plain or gzip) for always-live channels TVGuide doesn't cover, matched by tvg-id; the Czech & Slovak channels use the epgshare01 CZ1/SK1 ids |
+| `EXTERNAL_XMLTV_REFRESH_SECONDS` | `21600` | How often the external guides are downloaded again |
 
 ### Alerts
 
