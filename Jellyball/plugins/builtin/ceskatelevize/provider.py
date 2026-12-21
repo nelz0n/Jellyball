@@ -89,6 +89,7 @@ class CeskaTelevizeProvider(Provider):
             "match_score": 100,
             "match_title": name,
             "discovery_method": "api",
-            "quality": "1080p",
+            # No "quality" here: it is a dict the engine fills from the master
+            # playlist when it verifies the stream (stream_extractor).
             "language": ["ces"],
         }]
