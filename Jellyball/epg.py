@@ -31,6 +31,7 @@ from catalog import (
 )
 from motorsport_schedule import cached_series_sessions, fetch_series_sessions, is_series_category, Session
 import auto_grid
+import channel_numbers
 import external_epg
 import guide_logos
 from multiview import _multiview_member_label, MULTIVIEW_AUDIO_CHANNELS
@@ -62,6 +63,7 @@ async def generate_m3u(request: Request):
             base_url,
         )
     lines = ["#EXTM3U"]
+    numbers = channel_numbers.channel_numbers(stream_state) if channel_numbers.ENABLED else {}
     for team_id, data in stream_state.items():
         if not _channel_listed(data, team_id=team_id):
             continue
@@ -75,9 +77,10 @@ async def generate_m3u(request: Request):
         logo = _channel_logo_url(data)
         logo_attr = f' tvg-logo="{_m3u_attribute(logo)}"' if logo else ""
         group = _m3u_attribute(_channel_group_title(data))
+        number_attr = f' tvg-chno="{numbers[team_id]}"' if team_id in numbers else ""
         lines.append(
             f'#EXTINF:-1 tvg-id="{_m3u_attribute(tvg_id)}" '
-            f'tvg-name="{_m3u_attribute(name)}"{logo_attr} '
+            f'tvg-name="{_m3u_attribute(name)}"{logo_attr}{number_attr} '
             f'group-title="{group}",{_m3u_title(name)}'
         )
         lines.append(f"{base_url}/stream/{urllib.parse.quote(team_id, safe='')}.m3u8")

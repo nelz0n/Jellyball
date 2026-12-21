@@ -185,6 +185,7 @@ hiddenimports = [
     "recording_breaks",
     "external_epg",
     "guide_logos",
+    "channel_numbers",
     "dns_override",
     "stream_language",
     "diaglog",
